@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
-import '../models/app_config.dart';
 import '../services/csv_service.dart';
 import '../widgets/loading_widget.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final String? csvUrl;
+
+  const HomeScreen({super.key, this.csvUrl});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late AppConfig _config;
-  late CsvService _csvService;
-  
+  static const String defaultCsvUrl =
+      'https://docs.google.com/spreadsheets/d/e/INSERISCI_QUI_IL_TUO_ID/pub?output=csv';
+
+  final CsvService _csvService = CsvService();
+
   bool _isLoading = true;
   String? _errorMessage;
   String? _csvRawContent;
@@ -21,26 +24,22 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _initAndLoad();
+    _loadCsvContent();
   }
 
-  void _initAndLoad() async {
-    final Uri currentUri = Uri.base;
-    final String groupParam = currentUri.queryParameters['group'] ?? '';
+  Future<void> _loadCsvContent() async {
+    final String targetUrl = (widget.csvUrl != null && widget.csvUrl!.trim().isNotEmpty)
+        ? widget.csvUrl!.trim()
+        : defaultCsvUrl;
 
-    _config = AppConfig(groupName: groupParam);
-    _csvService = CsvService(backendUrl: _config.backendBaseUrl);
-
-    if (!_config.hasGroup) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Nessun gruppo specificato nell\'URL.\nEsempio: ?group=nomegruppo';
-      });
-      return;
-    }
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
     try {
-      final data = await _csvService.fetchGuideSheet(_config.groupName);
+      // [Speculation] Sostituisci con il metodo del tuo CsvService che scarica il CSV dato l'URL
+      final data = await _csvService.fetchGuideSheet(targetUrl);
       setState(() {
         _csvRawContent = data;
         _isLoading = false;
@@ -57,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_config.hasGroup ? 'Gruppo: ${_config.groupName}' : 'App Gruppi'),
+        title: const Text('Contenuto CSV'),
       ),
       body: _isLoading
           ? const LoadingWidget()
@@ -66,7 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
               : Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(16.0),
-                    child: Text('Dati scaricati dal BE:\n\n$_csvRawContent'),
+                    child: Text(_csvRawContent ?? ''),
                   ),
                 ),
     );

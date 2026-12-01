@@ -1,11 +1,8 @@
 class AppConfig {
-  final String groupName;
-  final String backendBaseUrl;
+  final String defaultCsvUrl;
 
-  AppConfig({
-    required this.groupName,
-    this.backendBaseUrl = 'https://app-del-gruppo.raffaele-giugliano.workers.dev',
+  const AppConfig({
+    this.defaultCsvUrl =
+        'https://docs.google.com/spreadsheets/d/e/INSERISCI_QUI_IL_TUO_ID/pub?output=csv',
   });
-
-  bool get hasGroup => groupName.isNotEmpty;
 }

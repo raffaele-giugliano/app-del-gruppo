@@ -1,85 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/page_config.dart';
 import '../services/csv_service.dart';
 import 'table_view_screen.dart';
 
 class GroupSelectionScreen extends StatefulWidget {
-  final String? backendBaseUrl;
+  final String? indexCsvUrl;
 
-  const GroupSelectionScreen({Key? key, this.backendBaseUrl}) : super(key: key);
+  const GroupSelectionScreen({Key? key, this.indexCsvUrl}) : super(key: key);
 
   @override
   State<GroupSelectionScreen> createState() => _GroupSelectionScreenState();
 }
 
 class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
-  final TextEditingController _groupController = TextEditingController();
-  late final CsvService _csvService;
+  static const String defaultIndexCsvUrl =
+      'https://docs.google.com/spreadsheets/d/e/2PACX-1vQllsMf-2W5r2j1XQE4Rtvb_p0wBlK7pgx91BUTnsnCLz3pRKbMXWbn_uKtxTVpGq42zN_SS0VQx3di/pub?gid=1026775290&single=true&output=csv';
+
+  final CsvService _csvService = CsvService();
 
   bool _isLoading = false;
-  bool _isGroupConfirmed = false;
   String? _errorMessage;
   List<PageConfig> _pages = [];
   PageConfig? _selectedPage;
 
-  static const String _savedGroupKey = 'saved_group_name';
-
   @override
   void initState() {
     super.initState();
-    final url = widget.backendBaseUrl ??
-        'https://script.google.com/macros/s/AKfycbwqgA2-32aKByzYv9uM3Nks2p9q0I-U6q0_SXXD_4L0Q-73Amlu100QO5JByy4wT-yE/exec';
-    _csvService = CsvService(backendBaseUrl: url);
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initGroupData();
+      _loadPagesFromCsv();
     });
   }
 
-  Future<void> _initGroupData() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    // 1. Estrazione parametro dall'URL (supporta sia URL standard che con # di Flutter Web)
-    final Uri currentUri = Uri.base;
-    String? urlGroup = currentUri.queryParameters['group'];
-
-    if ((urlGroup == null || urlGroup.isEmpty) && currentUri.hasFragment) {
-      final fragmentUri = Uri.parse(currentUri.fragment);
-      urlGroup = fragmentUri.queryParameters['group'];
-    }
-
-    if (urlGroup != null && urlGroup.trim().isNotEmpty) {
-      final cleanUrlGroup = urlGroup.trim();
-      _groupController.text = cleanUrlGroup;
-      await _saveGroupToStorage(cleanUrlGroup);
-      _searchGroup();
-      return;
-    }
-
-    // 2. Lettura dal salvataggio locale se non presente nell'URL
-    final String? savedGroup = prefs.getString(_savedGroupKey);
-    if (savedGroup != null && savedGroup.trim().isNotEmpty) {
-      _groupController.text = savedGroup.trim();
-      _searchGroup();
-    }
-  }
-
-  Future<void> _saveGroupToStorage(String groupName) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_savedGroupKey, groupName);
-  }
-
-  Future<void> _clearGroupFromStorage() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_savedGroupKey);
-  }
-
-  Future<void> _searchGroup() async {
-    final groupName = _groupController.text.trim();
-    if (groupName.isEmpty) return;
-
-    FocusScope.of(context).unfocus();
+  Future<void> _loadPagesFromCsv() async {
+    final String csvUrl = (widget.indexCsvUrl != null &&
+            widget.indexCsvUrl!.trim().isNotEmpty)
+        ? widget.indexCsvUrl!.trim()
+        : defaultIndexCsvUrl;
 
     setState(() {
       _isLoading = true;
@@ -89,34 +45,18 @@ class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
     });
 
     try {
-      final indexCsvUrl = await _csvService.getCsvUrlForGroup(groupName);
-      final pages = await _csvService.fetchGroupIndex(indexCsvUrl);
-
-      await _saveGroupToStorage(groupName);
+      final pages = await _csvService.fetchGroupIndex(csvUrl);
 
       setState(() {
         _pages = pages;
         _isLoading = false;
-        _isGroupConfirmed = true;
       });
     } catch (e) {
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
         _isLoading = false;
-        _isGroupConfirmed = false;
       });
     }
-  }
-
-  Future<void> _resetGroupSelection() async {
-    await _clearGroupFromStorage();
-    setState(() {
-      _isGroupConfirmed = false;
-      _pages = [];
-      _selectedPage = null;
-      _errorMessage = null;
-      _groupController.clear();
-    });
   }
 
   void _confirmPageSelection() {
@@ -134,7 +74,7 @@ class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Selezione Gruppo'),
+        title: const Text('Selezione Pagina'),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
@@ -142,51 +82,6 @@ class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: _groupController,
-              enabled: !_isGroupConfirmed,
-              decoration: InputDecoration(
-                labelText: 'Nome Gruppo',
-                prefixIcon: const Icon(Icons.group),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onSubmitted: (_) {
-                if (!_isGroupConfirmed) _searchGroup();
-              },
-            ),
-            const SizedBox(height: 12),
-
-            if (!_isGroupConfirmed)
-              ElevatedButton.icon(
-                onPressed: _isLoading ? null : _searchGroup,
-                icon: const Icon(Icons.search),
-                label: const Text('CERCA GRUPPO'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blueAccent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: _resetGroupSelection,
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('CAMBIA GRUPPO'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-
-            const SizedBox(height: 24),
-
             if (_isLoading)
               const Center(
                 child: Padding(
@@ -194,7 +89,7 @@ class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
                   child: CircularProgressIndicator(),
                 ),
               )
-            else if (_errorMessage != null)
+            else if (_errorMessage != null) ...[
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -206,10 +101,14 @@ class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
                   style: const TextStyle(color: Colors.red),
                   textAlign: TextAlign.center,
                 ),
-              )
-            else if (_isGroupConfirmed && _pages.isNotEmpty) ...[
-              const Divider(),
+              ),
               const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _loadPagesFromCsv,
+                icon: const Icon(Icons.refresh),
+                label: const Text('RIPROVA'),
+              ),
+            ] else if (_pages.isNotEmpty) ...[
               DropdownButtonFormField<PageConfig>(
                 decoration: InputDecoration(
                   labelText: 'Seleziona Pagina',
@@ -231,7 +130,6 @@ class _GroupSelectionScreenState extends State<GroupSelectionScreen> {
                 },
               ),
               const SizedBox(height: 20),
-
               ElevatedButton(
                 onPressed: _selectedPage == null ? null : _confirmPageSelection,
                 style: ElevatedButton.styleFrom(

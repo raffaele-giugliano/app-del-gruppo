@@ -3,40 +3,11 @@ import 'package:http/http.dart' as http;
 import '../models/page_config.dart';
 
 class CsvService {
-  final String backendBaseUrl;
+  CsvService();
 
-  CsvService({required this.backendBaseUrl});
-
-  /// 1. Recupera la risposta JSON dal Backend ed estrae la chiave 'csvUrl'
-  Future<String> getCsvUrlForGroup(String groupName) async {
-    final cleanGroup = groupName.trim();
-    final url = '$backendBaseUrl?group=${Uri.encodeComponent(cleanGroup)}';
-
-    final response = await http.get(Uri.parse(url));
-
-    if (response.statusCode != 200) {
-      throw Exception('Errore Backend (HTTP ${response.statusCode})');
-    }
-
-    // Decodifica il JSON restituito dal BE
-    final Map<String, dynamic> data = jsonDecode(response.body);
-
-    if (!data.containsKey('csvUrl') || data['csvUrl'] == null) {
-      throw Exception('Il backend non ha restituito la chiave "csvUrl"');
-    }
-
-    final String csvUrl = data['csvUrl'].toString().trim();
-
-    if (!csvUrl.startsWith('http://') && !csvUrl.startsWith('https://')) {
-      throw Exception('L\'URL contenuto in csvUrl non è valido: "$csvUrl"');
-    }
-
-    return csvUrl;
-  }
-
-  /// 2. Scarica il file CSV dall'URL ottenuto dal BE
-  Future<List<PageConfig>> fetchGroupIndex(String indexCsvUrl) async {
-    final uri = Uri.parse(indexCsvUrl.trim());
+  /// Scarica il contenuto grezzo del file CSV dall'URL indicato
+  Future<String> fetchRawCsv(String csvUrl) async {
+    final uri = Uri.parse(csvUrl.trim());
 
     final response = await http.get(uri);
 
@@ -44,11 +15,16 @@ class CsvService {
       throw Exception('Impossibile scaricare il file CSV (HTTP ${response.statusCode})');
     }
 
-    final csvContent = utf8.decode(response.bodyBytes);
+    return utf8.decode(response.bodyBytes);
+  }
+
+  /// Scarica il file CSV dell'indice e restituisce l'elenco delle pagine configurate
+  Future<List<PageConfig>> fetchGroupIndex(String indexCsvUrl) async {
+    final csvContent = await fetchRawCsv(indexCsvUrl);
     return parseIndexCsv(csvContent);
   }
 
-  /// 3. Parsing del contenuto CSV dell'indice
+  /// Parsing del contenuto CSV dell'indice
   List<PageConfig> parseIndexCsv(String csvContent) {
     final lines = LineSplitter.split(csvContent)
         .where((line) => line.trim().isNotEmpty)

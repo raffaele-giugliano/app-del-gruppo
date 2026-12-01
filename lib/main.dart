@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'models/app_config.dart';
 import 'screens/group_selection_screen.dart';
 
 void main() {
@@ -11,8 +10,6 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appConfig = AppConfig(groupName: '');
-
     return MaterialApp(
       title: 'App del Gruppo',
       debugShowCheckedModeBanner: false,
@@ -20,9 +17,7 @@ class MyApp extends StatelessWidget {
         primarySwatch: Colors.blue,
         useMaterial3: true,
       ),
-      home: GroupSelectionScreen(
-        backendBaseUrl: appConfig.backendBaseUrl,
-      ),
+      home: const GroupSelectionScreen(),
     );
   }
 }
