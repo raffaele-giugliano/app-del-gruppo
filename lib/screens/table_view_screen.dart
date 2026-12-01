@@ -23,11 +23,18 @@ class _TableViewScreenState extends State<TableViewScreen> {
   int _highlightedIndex = -1;
 
   final List<GlobalKey> _itemKeys = [];
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -65,7 +72,9 @@ class _TableViewScreenState extends State<TableViewScreen> {
       });
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToHighlightedItem();
+        if (mounted) {
+          _scrollToHighlightedItem();
+        }
       });
     } catch (e) {
       setState(() {
@@ -84,15 +93,15 @@ class _TableViewScreenState extends State<TableViewScreen> {
 
     // Formato numerico dd-MM-yyyy
     String datePart = DateFormat('dd-MM-yyyy').format(dt);
-    
+
     // Giorno della settimana in italiano tramite array nativo
     const weekdays = [
-      'Lunedì', 
-      'Martedì', 
-      'Mercoledì', 
-      'Giovedì', 
-      'Venerdì', 
-      'Sabato', 
+      'Lunedì',
+      'Martedì',
+      'Mercoledì',
+      'Giovedì',
+      'Venerdì',
+      'Sabato',
       'Domenica'
     ];
     String weekdayPart = weekdays[dt.weekday - 1];
@@ -119,11 +128,11 @@ class _TableViewScreenState extends State<TableViewScreen> {
 
       for (int j = 0; j < _headers.length; j++) {
         String val = j < values.length ? values[j].trim() : '';
-        
+
         if (j == 0 && _headers.isNotEmpty && _headers.first.toLowerCase().contains('giorno')) {
           val = _formatDateNicely(val);
         }
-        
+
         rowMap[_headers[j]] = val;
       }
       parsedRows.add(rowMap);
@@ -211,16 +220,39 @@ class _TableViewScreenState extends State<TableViewScreen> {
     return null;
   }
 
-  void _scrollToHighlightedItem() {
-    if (_highlightedIndex >= 0 && _highlightedIndex < _itemKeys.length) {
-      final context = _itemKeys[_highlightedIndex].currentContext;
-      if (context != null) {
-        Scrollable.ensureVisible(
-          context,
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOut,
-        );
-      }
+  void _scrollToHighlightedItem({int attempt = 0}) {
+    if (_highlightedIndex < 0 ||
+        _highlightedIndex >= _rows.length ||
+        _highlightedIndex >= _itemKeys.length) {
+      return;
+    }
+
+    final targetContext = _itemKeys[_highlightedIndex].currentContext;
+    if (targetContext != null) {
+      Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeInOut,
+        alignment: 0.15,
+      );
+      return;
+    }
+
+    // [Speculazione] Salto approssimativo per far montare in ListView.builder le card vicine all'indice evidenziato
+    if (attempt == 0 && _scrollController.hasClients) {
+      const estimatedItemHeight = 130.0;
+      final maxScroll = _scrollController.position.maxScrollExtent;
+      final desiredOffset =
+          (_highlightedIndex * estimatedItemHeight).clamp(0.0, maxScroll);
+      _scrollController.jumpTo(desiredOffset);
+    }
+
+    if (attempt < 5) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _scrollToHighlightedItem(attempt: attempt + 1);
+        }
+      });
     }
   }
 
@@ -285,6 +317,7 @@ class _TableViewScreenState extends State<TableViewScreen> {
     }
 
     return ListView.builder(
+      controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(12.0),
       itemCount: _rows.length,
